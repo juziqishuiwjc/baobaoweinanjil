@@ -1,8 +1,8 @@
 # 书熠的喂养记录 · Baby Feeding Tracker
 
-> 为记录新生儿**喂奶与成长**而开发的**轻量级、移动端优先** Web 应用。一键记录配方奶奶量，自动倒计时提醒下一次喂奶，「今日喝奶」统计一目了然；「成长相册」上传宝宝照片记录点滴变化（照片压缩后存本地数据库），两类内容 Tabs 独立视图互不干扰，方便全家人同步查看。
+> 为记录宝宝**喂养与成长**而开发的**轻量级、移动端优先** Web 应用。一键记录配方奶奶量与辅食，自动倒计时提醒下一次喂奶，「今日喝奶/辅食」统计一目了然；喂奶与辅食合并成按天时间线，记错可随时编辑或删除；「成长」页记录身高体重并对比上次；「成长相册」上传宝宝照片（压缩后存本地数据库）。三个 Tabs 独立视图互不干扰，方便全家人同步查看。
 
-宝宝：**王书熠**（2026-06-13 出生）。配方奶喂养，默认约每 2 小时一次（间隔可调）。
+宝宝：**王书熠**（2026-06-13 出生）。配方奶喂养，默认约每 2 小时一次（间隔可调）；6 个月起逐步添加辅食。
 
 ---
 
@@ -10,14 +10,16 @@
 
 | 功能 | 说明 |
 |------|------|
-| 🔄 **顶部 Tabs 双视图** | 首页头像下方 Tabs 切换「🍼 喂奶」/「📷 相册」两大功能；两组件树**完全独立**，互不影响。 |
+| 🔄 **顶部 Tabs 三视图** | 首页头像下方 Tabs 切换「🍲 喂养」/「📏 成长」/「📷 相册」三大功能；三组件树**完全独立**，互不影响。 |
 | ⏱ **倒计时表盘** | 醒目展示「距上次喂奶已过去 X小时X分X秒」与「距下次喂奶剩余 X 分钟」；超时自动变红警示，每秒刷新。**喂奶间隔可在 1 / 1.5 / 2 / 2.5 / 3 小时间切换，选择自动记忆（localStorage）。** |
 | 📊 **今日喝奶统计** | 喂奶 Tab 内实时汇总「今日喝奶 X ml · 共 N 次」，统计周期为**本地时间 0:00–24:00**；未填奶量的记录按每次 **150 ml** 估算计入（仅统计口径，历史列表仍显示「未记录奶量」）。 |
 | 🍼 **一键记录奶量** | 输入奶量（ml）点「记录本次喂奶」即保存；**奶量可不填**（仅记录时间）；提交有 loading 态防重复，成功后清空。 |
 | ✏️ **补记之前喂奶** | 表单下方「补记之前喂奶」按钮，弹 Dialog 选择历史时间（默认 1 小时前，可手动调整到任意过去时间，但不能晚于现在）；可选同时填奶量。 |
 | 📷 **成长相册** | 上传宝宝照片记录成长变化：选图后**浏览器端自动压缩**（大图 1280px + 缩略图 320px，统一转 JPEG 并剥离位置信息），可填备注；3 列方格网格展示最近 60 张，点开看大图 + 备注 + 时间，支持删除（二次确认）。照片存本地 SQLite 数据库，随库一起备份。 |
 | 🔔 **浏览器通知** | 倒计时归零时弹系统通知「喂奶时间到了！书熠宝宝该喝奶啦~」；首次进入页面主动请求一次权限，右上角徽标可手动再次触发；被拒绝后显示「通知被禁用」。 |
-| 📜 **喂奶历史记录** | 按时间倒序展示最近 50 条，时间友好显示（「今天 14:30」「昨天」）；未填奶量的记录显示「未记录奶量」。 |
+| 🥣 **辅食记录** | 辅食名称**自由输入**（必填），食量为自由文本（如「半碗」「2勺」，可留空），备注可留空；支持「补记之前辅食」自定义时间；今日辅食次数与种类汇总。 |
+| 📜 **合并时间线** | 喂奶 + 辅食按时间倒序合并、按天分组（最近 60 条），每条都可**编辑**（改时间/奶量/辅食内容）或**删除**（弹窗二次确认）——记错时间随时改正。 |
+| 📏 **成长记录** | 独立「成长」Tab：身高(cm)/体重(kg)/头围(cm)各自可留空（至少填一项），可补记测量日期；最新一次测量显示**较上次变化**；历史可编辑/删除。 |
 | 👶 **宝宝头像** | 首页 Header 圆形头像；把照片命名为 `avatar.jpg` 放进 `public/` 即可替换。 |
 | 📱 **移动端优先** | `max-w-md` 居中「手机壳」布局，桌面端两侧留白，移动端铺满。 |
 | 🎨 **柔和视觉** | 柔和蓝色主色调（oklch hue 250），圆角卡片，适合母婴场景。 |
@@ -46,26 +48,35 @@
 ```
 baby-feeding-tracker/
 ├── prisma/
-│   └── schema.prisma              # 数据模型：FeedingRecord + PhotoRecord（thumb/data/caption?/takenAt）+ SleepRecord（已停用，表保留）
+│   └── schema.prisma              # 数据模型：FeedingRecord + SolidFoodRecord + GrowthRecord + PhotoRecord + SleepRecord（已停用，表保留）
 ├── prisma.config.ts               # Prisma 7 配置（datasource url 从 .env 读取）
 ├── public/
 │   └── avatar.jpg                 # 宝宝头像（替换此文件即可换图）
 ├── src/
 │   ├── app/
 │   │   ├── layout.tsx             # 全局布局（标题「书熠的喂养记录」、字体、lang=zh-CN）
-│   │   ├── page.tsx               # 首页（Server Component，Tabs 组装喂奶/相册双视图 + 今日统计查询）
+│   │   ├── page.tsx               # 首页（Server Component，Tabs 组装喂养/成长/相册三视图 + 6 组并发查询 + 合并时间线）
 │   │   └── globals.css            # Tailwind v4 主题 token（柔和蓝主色）
 │   ├── components/
 │   │   ├── FeedingTimer.tsx       # 客户端组件：倒计时表盘 + 间隔选择器（hydration 安全 + localStorage）
 │   │   ├── FeedingForm.tsx        # 客户端组件：喂奶记录表单（奶量可选，useTransition + loading）
 │   │   ├── TodayFeedingStats.tsx  # 服务端组件：今日喝奶统计卡（0-24 点周期，未填按 150ml 估算）
+│   │   ├── FeedingRecordActions.tsx # 客户端组件：单条喂奶记录的编辑/删除按钮
+│   │   ├── SolidFoodForm.tsx      # 客户端组件：辅食录入（名称/食量/备注 + 补记历史时间）
+│   │   ├── SolidFoodRecordActions.tsx # 客户端组件：单条辅食记录的编辑/删除按钮
+│   │   ├── TodaySolidFoodStats.tsx # 服务端组件：今日辅食次数与种类统计卡
+│   │   ├── GrowthForm.tsx         # 客户端组件：身高/体重/头围录入（可补记时间）
+│   │   ├── GrowthRecordActions.tsx # 客户端组件：单条成长记录的编辑/删除按钮
+│   │   ├── ConfirmDialog.tsx      # 客户端组件：通用二次确认弹窗（删除统一入口）
 │   │   ├── PhotoUploader.tsx      # 客户端组件：照片选择 + Canvas 压缩 + 预览/备注 + 上传
 │   │   ├── PhotoGrid.tsx          # 客户端组件：3 列缩略图网格（点开大图弹窗）
 │   │   ├── PhotoViewer.tsx        # 客户端组件：大图 Dialog（惰性加载 + 备注/时间 + 删除）
 │   │   ├── PhotoDeleteButton.tsx  # 客户端组件：照片删除按钮（二次确认）
 │   │   └── ui/                    # shadcn 组件（button / card / input / dialog / tabs）
 │   ├── actions/
-│   │   ├── feeding.ts             # Server Actions：addFeedingRecord(amount?) / getRecentRecords / getTodayRecords
+│   │   ├── feeding.ts             # Server Actions：add / getRecent / getToday / update / delete 喂奶记录
+│   │   ├── solid-food.ts          # Server Actions：辅食记录的 add / getRecent / getToday / update / delete
+│   │   ├── growth.ts              # Server Actions：成长记录的 add / getRecent / update / delete
 │   │   └── photo.ts               # Server Actions：addPhoto / getPhotos（只取缩略图元数据）/ getPhotoData / deletePhoto
 │   ├── lib/
 │   │   ├── prisma.ts              # Prisma 客户端单例（driver adapter）
@@ -133,7 +144,9 @@ npm run pack
 
 > ⚠️ **关键约束**：数据库驱动 `better-sqlite3` 是原生模块，**必须在目标服务器上重新编译**——不能直接把 Windows 的 `node_modules` 传上去。打包 zip 也不应包含 `node_modules`，让服务器重新 `npm install` 现场编译。
 
-> 🚨 **🚨 数据库结构变更部署红线（2026-10-04 相册功能更新，必读）**：
+> 🚨 **数据库结构变更部署提示（2026-12-03 辅食/成长更新）：✅ 已于 2026-12-03 按此流程部署上线并验证**（备份 → `db push` 建两张表 → build → 重启 → 线上 200）。以下步骤保留供下次部署参照。本次在 `schema.prisma` 中**只新增 `SolidFoodRecord`、`GrowthRecord` 两张表，不删表、不删字段**，对历史数据无破坏性。服务器解压新源码后、`npm run build` 前执行 `cp dev.db dev.db.backup-$(date +%Y%m%d)` 备份，再执行 `npx prisma db push` 同步表结构（如弹出数据丢失确认，立即停止排查，**不要**盲目 `--accept-data-loss`）。跳过 push 访问新功能会报 `no such table: SolidFoodRecord` / `GrowthRecord` 500。本次**没有删除任何源文件**，无需执行下方 2026-10-04 的 `rm` 残留文件步骤。完整顺序：上传 `deploy.zip` → 解压 → 备份 `dev.db` → `npx prisma db push` → `npm run build` → 重启（见 Q11）。
+
+> 🚨 **数据库结构变更部署红线（2026-10-04 相册功能更新，历史记录，必读）**：
 >
 > **本次更新改了 `prisma/schema.prisma`：新增 `PhotoRecord` 表（只加表，不删任何表/字段，不丢数据），并下线了睡眠记录功能（`SleepRecord` 表与数据保留，但功能代码已删除）。在服务器解压源码后，必须在执行 `npm run build` 之前：**
 >
@@ -186,7 +199,7 @@ npm run pack
 
 ## 📌 未来路线图
 
-> 详见 [AGENTS.md](AGENTS.md) 的 `[Future Roadmap]` 板块。待办包括：奶量统计图表、修改/删除喂奶记录、PWA 离线、家庭成员多端实时同步等。
+> 详见 [AGENTS.md](AGENTS.md) 的 `[Future Roadmap]` 板块。2026-12-03 已完成：删除/编辑喂奶记录、辅食记录、成长记录、按天合并时间线。待办包括：奶量统计图表、PWA 离线、家庭成员多端实时同步等。
 
 ---
 

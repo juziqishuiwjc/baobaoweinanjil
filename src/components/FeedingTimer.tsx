@@ -72,6 +72,7 @@ export default function FeedingTimer({
       if (stored !== null) {
         const parsed = Number(stored);
         if (Number.isFinite(parsed) && INTERVAL_OPTIONS.includes(parsed)) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- 挂载后从 localStorage 恢复用户偏好；SSR 必须先渲染默认值保证两端一致（AGENTS.md hydration 约定），此规则对此场景误伤
           setIntervalHours(parsed);
         }
       }
@@ -87,6 +88,7 @@ export default function FeedingTimer({
   // 挂载后探测通知支持与权限；如果还是 'default'，主动弹一次授权请求
   useEffect(() => {
     const current = readPermission();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 挂载后读取浏览器通知权限；SSR 无法探测（无 window），必须挂载后覆盖（AGENTS.md hydration 约定），此规则对此场景误伤
     setPermissionStatus(current);
     if (current === "default") {
       // 用户可能拒绝，但首次进入页面主动请求一次提升开启率；

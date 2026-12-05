@@ -110,7 +110,7 @@ npm run build
 npx prisma db push
 ```
 
-这条命令会根据 `prisma/schema.prisma` 在项目根目录创建 `dev.db` 文件并建好所有数据表（喂奶记录 `FeedingRecord` + 照片记录 `PhotoRecord` + 睡眠记录 `SleepRecord`〔历史表，功能已停用〕）。
+这条命令会根据 `prisma/schema.prisma` 在项目根目录创建 `dev.db` 文件并建好所有数据表（喂奶记录 `FeedingRecord` + 辅食记录 `SolidFoodRecord` + 成长记录 `GrowthRecord` + 照片记录 `PhotoRecord` + 睡眠记录 `SleepRecord`〔历史表，功能已停用〕）。
 
 > 执行完后用 `ls -l dev.db` 应能看到这个文件，说明数据库就绪了。
 >
@@ -303,6 +303,39 @@ npx prisma db push
 - **⚠️ 删除文件类变更的红线（2026-09-02 换尿布、2026-10-04 睡眠两次实测踩坑）**：`unzip` 覆盖解压**只会新增/覆盖文件，不会删除服务器上已不存在于新包中的旧文件**。本次下线睡眠功能删除了 `src/actions/sleep.ts` / `src/components/SleepTracker.tsx` / `src/components/SleepHistory.tsx` / `src/components/SleepDeleteButton.tsx` / `src/lib/sleep.ts`，服务器上它们仍然残留，build 会报 **`error TS2307: Cannot find module '@/actions/sleep'`** 类错误。**修复**：对照本地 `git status` / 变更清单，把本次删除的文件在服务器上手动 `rm` 掉再重新 `npm run build`。
 - **⚠️ next.config.ts 本次有变更**：新增了 `serverActions.bodySizeLimit: "2mb"`（照片上传需要，默认 1MB 不够）。该配置**重启进程才生效**——build 后必须 `pm2 restart baby-feeding-tracker`。
 - **照片存储提示**：照片以压缩后的 data URL 存入 `dev.db`（每张约 200-400KB），数据库体积会随照片数增长（60 张 ≈ 15-20MB）。宝塔的 `dev.db` 定期备份计划任务会连带备份照片，无需额外操作。
+
+**Q10（数据库结构变更 · 2026-12-03 辅食/成长更新）：✅ 已部署上线。本次新增了 `SolidFoodRecord`、`GrowthRecord` 两张表，怎么部署？**
+A：纯 additive 变更（只加表，不删表/字段），历史喂奶/照片数据安全。**2026-12-03 已按以下顺序实测完成并线上验证 200**，步骤保留供下次参照：
+
+```bash
+cd /www/wwwroot/baby-feeding-tracker
+# 1) 上传 deploy.zip 并解压（zip 不含 dev.db，线上数据不会被覆盖）
+unzip -o deploy.zip
+# 2) 习惯性备份（本次变更本身不丢数据）
+cp dev.db dev.db.backup-$(date +%Y%m%d)
+# 3) 增量同步表结构（新建两张表）
+npx prisma db push
+# 4) 构建 + 重启
+npm run build
+pm2 restart baby-feeding-tracker
+```
+
+- **本次没有删除任何源文件**，无需执行 Q9 第 0 步的 `rm` 残留文件操作。
+- 若 push 弹出「数据丢失确认」即为异常，**停下来排查**，不要盲目 `--accept-data-loss`；**绝对禁止** `rm dev.db` 删库重建。
+- 跳过 `db push` 直接 build + 重启，访问喂养/成长功能会报 **`no such table: SolidFoodRecord` / `GrowthRecord`** 500。
+
+**Q11（2026-12-03 实测 · 服务器连接与进程托管现状）：怎么 SSH 上服务器？应用挂了怎么重启？**
+A：**服务器就是 openclaw 那台**，域名 `wangshuyi.wangjicheng.com` → `43.134.95.173`（Tencent，2G 内存，UnZip 6.0；本站文件名全 ASCII，不受四站 tar.gz 铁律影响，zip+unzip 已多次实测安全）。
+
+- **SSH 连接**：本机 `~/.ssh/config` 已配好别名 `openclaw-sg`（root@43.134.95.173，密钥 `openclaw_oc_deploy`）。命令示例：`ssh -o BatchMode=yes openclaw-sg '...'`；首次连接加 `-o StrictHostKeyChecking=accept-new` 登记 host key（2026-12-03 已登记进 known_hosts）。
+- **⚠️ 进程托管现状（2026-12-03 实测修正旧认知）**：本站**不在 PM2 里**（`pm2 list` 为空），也没有 watchdog 拉起——实际是**裸 `nohup setsid npm run start -- -p 3030` 挂在 init 下（PPID=1），进程死了不会自动重启**。旧文档写的 `pm2 restart baby-feeding-tracker` 已不适用。
+- **⚠️ npm 会吞 `-p` 参数（实测踩坑）**：`npm run start -p 3030` 里的 `-p` 被 npm 当成自己的 prefix 参数，实际执行 `next start 3030` → 报 **`Invalid project directory ... /3030`**。**必须带 `--` 分隔符**：`npm run start -- -p 3030`。
+- **重启方法（二选一）**：
+  1. 宝塔面板 → 网站 → Node 项目 → 该项目点「重启」；服务器重启后宝塔会按面板登记自动拉起（2026-11-26 那次即为面板拉起）；
+  2. SSH 手工：`ps aux | grep next-server` 找到 PID `kill` 掉，然后
+     `cd /www/wwwroot/baby-feeding-tracker && nohup setsid npm run start -- -p 3030 > next-start.log 2>&1 < /dev/null &`
+     （**cwd 必须是项目根**——dev.db 按 cwd 相对解析；root 用户；启动日志在 `next-start.log`）。
+- **2026-12-03 部署归档**：源码备份 `/www/backup/baby-feeding-tracker-src-20261203.tar.gz`；数据库备份项目内 `dev.db.backup-20261203`；部署 zip 用后已从服务器删除。
 
 > **绝对禁止**：
 > - `rm dev.db` 后再 `unzip`（除非你明确想清空数据）；

@@ -38,6 +38,40 @@ model SleepRecord {
   createdAt   DateTime  @default(now())
 }
 
+/// 一次辅食记录（名称自由输入，食量为自由文本，可留空）
+model SolidFoodRecord {
+  /// 主键，cuid
+  id        String   @id @default(cuid())
+  /// 辅食名称，用户自由输入（如「米粉」「蛋黄」）
+  name      String
+  /// 食量描述（自由文本，如「半碗」「2勺」），可留空
+  amount    String?
+  /// 吃辅食的时间
+  time      DateTime @default(now())
+  /// 备注（如过敏/偏好），可留空
+  note      String?
+  /// 记录创建时间
+  createdAt DateTime @default(now())
+}
+
+/// 一次身高体重（成长）记录
+model GrowthRecord {
+  /// 主键，cuid
+  id         String   @id @default(cuid())
+  /// 身高，单位厘米（cm），可留空
+  height     Float?
+  /// 体重，单位千克（kg），可留空
+  weight     Float?
+  /// 头围，单位厘米（cm），可留空
+  headCircum Float?
+  /// 备注，可留空
+  note       String?
+  /// 测量时间
+  measuredAt DateTime @default(now())
+  /// 记录创建时间
+  createdAt  DateTime @default(now())
+}
+
 /// 宝宝照片（成长相册）
 model PhotoRecord {
   /// 主键，cuid

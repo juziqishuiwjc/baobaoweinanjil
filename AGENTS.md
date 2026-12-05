@@ -17,10 +17,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## [Project Context]
 
 - **项目定位**：宝宝喂奶记录器（Baby Feeding Tracker），为记录新生儿**王书熠**（2026-06-13 出生）配方奶喂奶时间而开发的轻量级 Web 应用。MVP 无需登录、无多用户体系。
-- **线上状态**：✅ **MVP 已成功部署至独立 Linux 服务器（宝塔面板）**，绑定专属域名 + HTTPS 证书稳定运行；2026-10-04 本地新增「今日喝奶统计 + 成长相册（照片存 SQLite）」，同时**下线睡眠记录功能**（仅移除功能代码与入口，`SleepRecord` 表及已录数据保留，**待部署生产**，部署时见 Q9 残留文件红线）。
+- **线上状态**：✅ **MVP 已成功部署至独立 Linux 服务器（宝塔面板）**，绑定专属域名 + HTTPS 证书稳定运行；2026-10-04 本地新增「今日喝奶统计 + 成长相册（照片存 SQLite）」，同时**下线睡眠记录功能**（仅移除功能代码与入口，`SleepRecord` 表及已录数据保留）；2026-12-03 新增「删除/编辑喂奶记录 + 辅食记录 + 身高体重成长记录」，**已于当日 SSH 部署上线**（wangshuyi.wangjicheng.com 线上实测 200）。服务器连接方式、进程托管现状与重启方法见 BT_DEPLOY.md Q11。
 - **数据架构**：**SQLite 单文件数据库**（详见下方数据库条目）。后续开发必须保持与现有架构兼容——除非显式规划迁移到 Postgres / 多端同步，**不得擅自引入新数据库或重构数据访问层**。
 - **当前核心功能**：
-  1. **顶部 Tabs 双视图**（Shadcn Tabs 切换「喂奶」/「相册」，两组件树完全独立；2026-08-15 上线，2026-09-02 换尿布替换为睡眠，2026-10-04 睡眠下线后替换为成长相册）；
+  1. **顶部 Tabs 三视图**（Shadcn Tabs 切换「🍲 喂养」/「📏 成长」/「📷 相册」，两组件树完全独立；2026-08-15 上线双 Tabs，2026-09-02 换尿布替换为睡眠，2026-10-04 睡眠下线后替换为成长相册，2026-12-03 新增成长 Tab 并将喂奶 Tab 扩展为喂养 Tab）；
   2. **倒计时表盘**（基于「上次喂奶时间 + 间隔小时数」实时计算下次喂奶时间）；
   2. **动态时间间隔**（用户在首页表盘 1 / 1.5 / 2 / 2.5 / 3 小时自由切换，持久化到 `localStorage`）；
   3. **可选奶量录入**（首页「记录」表单中奶量为非必填，可仅记时间不记奶量）；
@@ -29,7 +29,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   6. **历史记录列表**（按时间倒序展示最近 50 条）；
   7. **今日喝奶统计**（`TodayFeedingStats` 服务端组件，喂奶 Tab 内位于倒计时与记录表单之间；以**本地时间 0:00-24:00** 为统计周期，`getTodayRecords()` 按 0 点起查询；**未填奶量的记录仅在统计时按每次 150ml 估算计入**（常量 `DEFAULT_AMOUNT_ML`，见 `src/lib/feeding.ts`），不改写存储——历史列表仍显示「未记录奶量」）；
   8. **成长相册**（「📷 相册」Tab：`PhotoUploader` 客户端 Canvas 压缩（大图 1280px q0.8 + 缩略图 320px q0.6，统一转 JPEG 剥离 EXIF），`PhotoRecord` 表存 data URL（`thumb` + `data` 双字段，网格只加载缩略图、点开才惰性取大图 `getPhotoData`）；网格 3 列方格，最近 60 张；`PhotoViewer` Dialog 看大图 + 备注 + 友好时间 + 删除（`PhotoDeleteButton` 二次确认）；`next.config.ts` 已设 `serverActions.bodySizeLimit: "2mb"`）。
-- **数据库**：**SQLite 单文件数据库**（`dev.db`，位于项目根）。通过 **Prisma 7 + driver adapter**（`@prisma/adapter-better-sqlite3`）访问。数据模型三个：`FeedingRecord`（`id` / `amount?` / `time` / `createdAt`，`amount` 可为空）、`SleepRecord`（2026-09-02 新增；**2026-10-04 睡眠功能已下线，但表与数据保留**，代码中无引用）、`PhotoRecord`（2026-10-04 新增：`id` / `thumb` / `data` / `caption?` / `takenAt` / `createdAt`，`thumb`/`data` 存客户端压缩后的 JPEG data URL）。历史沿革：换尿布 `DiaperRecord` 已于 2026-09-02 移除（本地库备份 `dev.db.backup-diaper-20260902`）；睡眠功能下线前备份 `dev.db.backup-sleep-20261004`。
+   9. **删除/编辑喂奶记录**（2026-12-03）：喂奶与辅食合并时间线每条带 `FeedingRecordActions` / `SolidFoodRecordActions`，编辑弹 Dialog 改时间/奶量/辅食内容，删除走通用 `ConfirmDialog` 二次确认；对应 Server Actions 在 `src/actions/feeding.ts` 与 `src/actions/solid-food.ts`。
+   10. **辅食记录**（2026-12-03，与喂奶同一「🍲 喂养」Tab）：`SolidFoodForm` 名称自由输入（必填）、食量自由文本（如「半碗」「2勺」，可留空）、备注可留空；支持补记历史时间；`TodaySolidFoodStats` 今日次数 + 名称汇总；喂奶与辅食合并为**按天分组的时间线**（最近 60 条，倒序）。
+   11. **身高体重成长记录**（2026-12-03，「📏 成长」Tab）：`GrowthRecord` 身高/体重/头围各自可留空（至少填一项）、可补记测量时间；最近一次测量卡显示较上次变化量；历史列表可编辑/删除。
+- **数据库**：**SQLite 单文件数据库**（`dev.db`，位于项目根）。通过 **Prisma 7 + driver adapter**（`@prisma/adapter-better-sqlite3`）访问。数据模型五个：`FeedingRecord`（`id` / `amount?` / `time` / `createdAt`，`amount` 可为空）、`SleepRecord`（2026-09-02 新增；**2026-10-04 睡眠功能已下线，但表与数据保留**，代码中无引用）、`PhotoRecord`（2026-10-04 新增：`id` / `thumb` / `data` / `caption?` / `takenAt` / `createdAt`，`thumb`/`data` 存客户端压缩后的 JPEG data URL）、`SolidFoodRecord`（2026-12-03 新增：`id` / `name` / `amount?` / `time` / `note?` / `createdAt`，食量为自由文本可留空）、`GrowthRecord`（2026-12-03 新增：`id` / `height?` / `weight?` / `headCircum?` / `note?` / `measuredAt` / `createdAt`）。历史沿革：换尿布 `DiaperRecord` 已于 2026-09-02 移除（本地库备份 `dev.db.backup-diaper-20260902`）；睡眠功能下线前备份 `dev.db.backup-sleep-20261004`。
 - **前端布局**：严格 **Mobile-First 居中布局**——所有页面外层使用 `max-w-md mx-auto`「手机壳」容器，桌面端两侧留白，移动端铺满。**新增页面/组件必须沿用此布局约定**。
 - **视觉基调**：柔和蓝色主色调（oklch hue 250），圆角卡片，母婴场景的温和观感。
 - **可配置项（用户态，无需改代码）**：① 喂奶间隔由用户在首页表盘切换（1 / 1.5 / 2 / 2.5 / 3 小时），持久化到 `localStorage`（key `feeding-interval-hours`）；② 首页 Header 含宝宝头像（`public/avatar.jpg`，用户自行替换）。
@@ -86,11 +89,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 > MVP 已完成。以下为**待办（Todo）**功能，按优先级排列，开发前需与产品负责人（王律）确认范围。
 
 - [ ] **Todo**：按周/月统计总奶量、平均单次奶量、喂奶次数图表（可考虑引入轻量图表库；「今日喝奶」统计已于 2026-10-04 上线）
-- [ ] **Todo**：修改已有记录（编辑奶量/喂奶时间；喂奶记录的删除/修改仍待办）
+- [x] **Done（2026-12-03）**：删除/编辑喂奶记录（改时间/奶量，删除二次确认）；辅食记录（名称自定义、食量自由文本可留空、补记、今日统计）；身高体重成长记录（含较上次变化、编辑/删除）
 - [ ] **Todo**：相册扩展——「加载更多」分页（当前只展示最近 60 张）、照片备注事后编辑、补记拍摄时间
 - [x] **Done（2026-10-04）**：今日喝奶统计（0-24 点周期，未填奶量按 150ml 估算）+ 成长相册（照片存 SQLite，客户端压缩 + 缩略图/大图双字段）；同时下线睡眠记录功能（`SleepRecord` 表与数据保留）
 - [x] **Done（2026-09-02）**：睡眠记录（计时 + 补记 + 昼夜自动分类 + 体温备注 + 今日已睡汇总 + 删除）；同时移除换尿布功能（睡眠功能已于 2026-10-04 下线）
-- [ ] **Todo**：历史记录按天分组的时间轴展示（当前为平铺倒序列表）
+- [x] **Done（2026-12-03）**：历史记录按天分组的合并时间轴（喂奶 + 辅食，最近 60 条；各条可编辑/删除）
 - [ ] **Todo**：PWA 离线支持 + 添加到主屏幕（manifest + service worker）
 - [ ] **Todo**：家庭成员多端**实时同步**（需引入登录/账号体系，从 SQLite 迁移到 Postgres）
 - [ ] **Todo**：单条记录备注（如吐奶、拍嗝、大便情况等观察项）

@@ -49,3 +49,34 @@ export async function getTodayRecords() {
     orderBy: { time: "asc" },
   });
 }
+
+/**
+ * 删除一条喂奶记录（前端二次确认后调用；幂等：不存在时静默返回）。
+ * 删除后倒计时会回退到上一条记录，今日统计同步重算。
+ */
+export async function deleteFeedingRecord(id: string) {
+  const existing = await prisma.feedingRecord.findUnique({ where: { id } });
+  if (existing === null) return;
+
+  await prisma.feedingRecord.delete({ where: { id } });
+  revalidatePath("/");
+}
+
+/**
+ * 修改一条喂奶记录的时间/奶量（奶量可为空；不存在时静默返回）。
+ * 用于「记错时间」直接改正，无需删除重记。
+ */
+export async function updateFeedingRecord(
+  id: string,
+  amount: number | null,
+  time: Date,
+) {
+  const existing = await prisma.feedingRecord.findUnique({ where: { id } });
+  if (existing === null) return;
+
+  await prisma.feedingRecord.update({
+    where: { id },
+    data: { amount, time },
+  });
+  revalidatePath("/");
+}
